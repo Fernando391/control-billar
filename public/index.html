@@ -3,58 +3,317 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Control de Billar - Prepago y Libre</title>
+  <title>Control de Mesas de Billar</title>
   <style>
     * { box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #f8fafc; padding: 2rem 1rem; margin: 0; }
-    .container { max-width: 1100px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: 2rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-bottom: 3rem; }
-    
-    .card { background: #1e293b; border-radius: 12px; padding: 1.5rem; border: 2px solid #334155; text-align: center; transition: all 0.2s; }
-    .card.disponible { border-color: #22c55e; }
-    .card.ocupada { border-color: #3b82f6; background: #172033; }
-    .card.agotado { border-color: #ef4444; background: #3b1419; animation: parpadeo 1s infinite alternate; }
-
-    @keyframes parpadeo {
-      from { box-shadow: 0 0 5px #ef4444; }
-      to { box-shadow: 0 0 20px #ef4444; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d1117;
+      color: #f0f6fc;
+      padding: 2rem 1.5rem;
+      margin: 0;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
     }
 
-    .badge-modalidad { display: inline-block; font-size: 0.8rem; font-weight: bold; padding: 0.2rem 0.6rem; border-radius: 6px; margin-bottom: 0.5rem; }
-    .badge-libre { background: #0284c7; color: white; }
-    .badge-prepago { background: #d97706; color: white; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin: 0;
+      font-size: 1.8rem;
+      font-weight: 700;
+    }
+    .header-btns {
+      display: flex;
+      gap: 0.6rem;
+    }
+    .btn-top {
+      background: #161b22;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      padding: 0.55rem 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+    .btn-top:hover {
+      background: #21262d;
+      color: #fff;
+    }
+    .btn-top-green {
+      background: #238636;
+      border-color: #2ea043;
+      color: #ffffff;
+    }
+    .btn-top-green:hover {
+      background: #2ea043;
+    }
 
-    .timer { font-size: 2.2rem; font-weight: bold; margin: 0.5rem 0; font-family: monospace; color: #38bdf8; }
-    .card.agotado .timer { color: #f87171; }
-    .monto-vivo { font-size: 1.15rem; color: #fbbf24; margin-bottom: 1.2rem; font-weight: 700; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 2.5rem;
+    }
 
-    button { width: 100%; padding: 0.8rem; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 1rem; }
-    .btn-start { background: #22c55e; color: #052e16; }
-    .btn-stop { background: #ef4444; color: #ffffff; }
+    /* Tarjetas estilo exacto a tu captura */
+    .card {
+      background: #161b22;
+      border-radius: 12px;
+      padding: 1.5rem 1.2rem;
+      border: 2px solid #238636;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .card.ocupada {
+      border-color: #1f6feb;
+      background: #0e1626;
+    }
+    .card.agotado {
+      border-color: #da3633;
+      background: #2a1215;
+      animation: pulseAlert 1s infinite alternate;
+    }
 
-    /* Modal de Selección de Apertura */
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 100; }
-    .modal { background: #1e293b; padding: 2rem; border-radius: 12px; max-width: 400px; width: 90%; border: 1px solid #475569; }
-    .modal h3 { margin-top: 0; }
-    .modal-options { display: flex; flex-direction: column; gap: 0.8rem; margin: 1.5rem 0; }
-    .opt-btn { background: #334155; color: white; padding: 0.75rem; border-radius: 6px; border: 1px solid #475569; text-align: left; cursor: pointer; font-size: 0.95rem; }
-    .opt-btn:hover { background: #475569; }
-    .btn-cancel { background: transparent; color: #94a3b8; border: 1px solid #475569; margin-top: 0.5rem; }
+    @keyframes pulseAlert {
+      from { box-shadow: 0 0 5px #da3633; }
+      to { box-shadow: 0 0 15px #da3633; }
+    }
+
+    .card h3 {
+      margin: 0 0 0.4rem 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .card .tarifa {
+      color: #8b949e;
+      font-size: 0.85rem;
+      margin-bottom: 0.8rem;
+    }
+    .timer {
+      font-size: 2.1rem;
+      font-weight: 700;
+      font-family: monospace;
+      color: #58a6ff;
+      margin: 0.4rem 0;
+      letter-spacing: 1px;
+    }
+    .card.agotado .timer {
+      color: #f85149;
+    }
+    .monto-vivo {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #e3b341;
+      margin: 0.5rem 0 1.2rem 0;
+    }
+
+    .badge-modalidad {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      margin-bottom: 0.4rem;
+      text-transform: uppercase;
+    }
+    .badge-libre { background: #1f6feb; color: #fff; }
+    .badge-prepago { background: #d29922; color: #fff; }
+    .badge-barra { background: #8957e5; color: #fff; }
+
+    .acciones-grid {
+      display: flex;
+      gap: 0.4rem;
+    }
+    button.btn-action {
+      width: 100%;
+      padding: 0.75rem;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-start {
+      background: #238636;
+      color: #ffffff;
+    }
+    .btn-start:hover {
+      background: #2ea043;
+    }
+    .btn-stop {
+      background: #da3633;
+      color: #ffffff;
+      flex: 1;
+    }
+    .btn-stop:hover {
+      background: #f85149;
+    }
+    .btn-bar-mesa {
+      background: #1f6feb;
+      color: #ffffff;
+      flex: 1;
+    }
+    .btn-bar-mesa:hover {
+      background: #388bfd;
+    }
 
     /* Panel de Historial */
-    .panel-historial { background: #1e293b; border-radius: 12px; padding: 1.5rem; border: 1px solid #334155; }
-    .resumen { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-    .total-badge { background: #15803d; color: #f0fdf4; padding: 0.6rem 1.2rem; border-radius: 20px; font-weight: bold; }
-    table { width: 100%; border-collapse: collapse; text-align: left; }
-    th, td { padding: 0.75rem 1rem; border-bottom: 1px solid #334155; }
-    th { color: #94a3b8; text-transform: uppercase; font-size: 0.85rem; }
+    .panel-historial {
+      background: #161b22;
+      border-radius: 12px;
+      padding: 1.5rem;
+      border: 1px solid #30363d;
+    }
+    .resumen {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.2rem;
+      flex-wrap: wrap;
+      gap: 0.8rem;
+    }
+    .resumen h2 {
+      margin: 0;
+      font-size: 1.3rem;
+    }
+    .totales-box {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .badge-total {
+      background: #238636;
+      color: #ffffff;
+      padding: 0.4rem 1rem;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .badge-total-sub {
+      background: #21262d;
+      color: #8b949e;
+      border: 1px solid #30363d;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    th, td {
+      padding: 0.8rem 1rem;
+      border-bottom: 1px solid #21262d;
+      font-size: 0.9rem;
+    }
+    th {
+      color: #8b949e;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 0.5px;
+    }
+    td.monto-col {
+      color: #3fb950;
+      font-weight: 700;
+    }
+
+    /* Modales */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal {
+      background: #161b22;
+      padding: 1.8rem;
+      border-radius: 12px;
+      max-width: 440px;
+      width: 92%;
+      border: 1px solid #30363d;
+    }
+    .modal h3 {
+      margin-top: 0;
+      margin-bottom: 1rem;
+    }
+    .opt-btn {
+      background: #21262d;
+      color: #c9d1d9;
+      padding: 0.8rem;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+      text-align: left;
+      cursor: pointer;
+      font-size: 0.95rem;
+      width: 100%;
+      margin-bottom: 0.6rem;
+      transition: 0.2s;
+    }
+    .opt-btn:hover {
+      background: #30363d;
+      color: #fff;
+    }
+    .btn-cancel {
+      background: transparent;
+      color: #8b949e;
+      border: 1px solid #30363d;
+      margin-top: 0.6rem;
+      width: 100%;
+      padding: 0.6rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .form-group {
+      margin-bottom: 0.9rem;
+      text-align: left;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 0.3rem;
+    }
+    .form-control {
+      width: 100%;
+      padding: 0.65rem;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: white;
+      font-size: 0.95rem;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>🎱 Control de Mesas de Billar</h1>
+      <div class="header-title">
+        <span>🎱</span> Control de Mesas de Billar
+      </div>
+      <div class="header-btns">
+        <button class="btn-top btn-top-green" onclick="abrirModalVentaDirecta()">⚡ Venta Rápida (Bar)</button>
+        <button class="btn-top" onclick="abrirModalProductos()">🍺 Inventario & Precios</button>
+      </div>
     </header>
 
     <div id="mesas-container" class="grid"></div>
@@ -62,39 +321,107 @@
     <div class="panel-historial">
       <div class="resumen">
         <h2>Historial de Cobros</h2>
-        <div class="total-badge" id="total-caja">Total Recaudado: 0.00 Bs</div>
+        <div class="totales-box">
+          <div class="badge-total badge-total-sub" id="total-tiempo">Tiempo: 0.00 Bs</div>
+          <div class="badge-total badge-total-sub" id="total-bar">Bar: 0.00 Bs</div>
+          <div class="badge-total" id="total-caja">Total: 0.00 Bs</div>
+        </div>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Mesa</th>
-            <th>Modalidad</th>
-            <th>Inicio</th>
-            <th>Fin</th>
-            <th>Tiempo</th>
-            <th>Total Cobrado</th>
-          </tr>
-        </thead>
-        <tbody id="historial-body"></tbody>
-      </table>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Mesa</th>
+              <th>Modalidad</th>
+              <th>Inicio</th>
+              <th>Fin</th>
+              <th>Tiempo</th>
+              <th>Total Cobrado</th>
+            </tr>
+          </thead>
+          <tbody id="historial-body"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
-  <!-- Modal para elegir modalidad -->
+  <!-- Modal 1: Elegir Modalidad Apertura -->
   <div class="modal-overlay" id="modal-apertura">
     <div class="modal">
       <h3 id="modal-titulo">Abrir Mesa</h3>
-      <div class="modal-options">
-        <button class="opt-btn" onclick="iniciarModalidad('libre')">⏱️ <strong>Tiempo Libre</strong> (Paga al salir)</button>
-        <button class="opt-btn" onclick="iniciarPrepagoPrompt('tiempo')">⏳ <strong>Prepago por Minutos</strong> (Ej. 30 o 60 min)</button>
-        <button class="opt-btn" onclick="iniciarPrepagoPrompt('monto')">💵 <strong>Prepago por Dinero</strong> (Ej. 10 Bs, 20 Bs)</button>
+      <button class="opt-btn" onclick="iniciarModalidad('libre')">⏱️ <strong>Tiempo Libre</strong> (Paga al salir)</button>
+      <button class="opt-btn" onclick="iniciarPrepagoPrompt('tiempo')">⏳ <strong>Prepago por Minutos</strong> (Ej. 30 o 60 min)</button>
+      <button class="opt-btn" onclick="iniciarPrepagoPrompt('monto')">💵 <strong>Prepago por Dinero</strong> (Ej. 10 Bs, 20 Bs)</button>
+      <button class="btn-cancel" onclick="cerrarModal('modal-apertura')">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Modal 2: Consumo a Mesa -->
+  <div class="modal-overlay" id="modal-consumo">
+    <div class="modal">
+      <h3 id="modal-consumo-titulo">🛒 Cargar Bar a Mesa</h3>
+      <div class="form-group">
+        <label>Producto:</label>
+        <select id="select-producto" class="form-control"></select>
       </div>
-      <button class="btn-cancel" onclick="cerrarModal()">Cancelar</button>
+      <div class="form-group">
+        <label>Cantidad:</label>
+        <input type="number" id="input-cantidad" class="form-control" value="1" min="1">
+      </div>
+      <button class="btn-action btn-start" onclick="guardarConsumoMesa()">+ Cargar a la Mesa</button>
+      <div id="lista-consumos-actuales" style="margin-top: 1rem; max-height: 120px; overflow-y: auto; text-align: left; font-size: 0.85rem;"></div>
+      <button class="btn-cancel" onclick="cerrarModal('modal-consumo')">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- Modal 3: Venta Rápida Mostrador -->
+  <div class="modal-overlay" id="modal-venta-directa">
+    <div class="modal">
+      <h3>⚡ Venta Directa en Barra</h3>
+      <div class="form-group">
+        <label>Producto:</label>
+        <select id="select-venta-directa" class="form-control"></select>
+      </div>
+      <div class="form-group">
+        <label>Cantidad:</label>
+        <input type="number" id="input-cant-directa" class="form-control" value="1" min="1">
+      </div>
+      <button class="btn-action btn-start" onclick="ejecutarVentaDirecta()">💵 Cobrar en Efectivo</button>
+      <button class="btn-cancel" onclick="cerrarModal('modal-venta-directa')">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Modal 4: Catálogo e Inventario -->
+  <div class="modal-overlay" id="modal-productos">
+    <div class="modal" style="max-width: 500px;">
+      <h3>📦 Inventario y Precios (Bar)</h3>
+      <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0.5rem; margin-bottom: 0.8rem;">
+        <div>
+          <label style="font-size:0.75rem; color:#8b949e;">Nombre</label>
+          <input type="text" id="nuevo-prod-nombre" class="form-control" placeholder="Paceña 620">
+        </div>
+        <div>
+          <label style="font-size:0.75rem; color:#8b949e;">Precio (Bs)</label>
+          <input type="number" id="nuevo-prod-precio" class="form-control" placeholder="15" step="0.5">
+        </div>
+        <div>
+          <label style="font-size:0.75rem; color:#8b949e;">Stock</label>
+          <input type="number" id="nuevo-prod-stock" class="form-control" placeholder="24" min="0">
+        </div>
+      </div>
+      <button class="btn-action btn-start" onclick="crearProducto()">+ Guardar Producto</button>
+      
+      <div style="margin-top: 1rem; text-align: left;">
+        <h4 style="margin-bottom:0.4rem; color:#8b949e; font-size:0.85rem;">Stock Actual:</h4>
+        <div id="tabla-productos-db" style="max-height: 160px; overflow-y: auto; font-size: 0.85rem;"></div>
+      </div>
+      <button class="btn-cancel" onclick="cerrarModal('modal-productos')">Cerrar</button>
     </div>
   </div>
 
   <script>
     let mesas = [];
+    let productos = [];
     let mesaSeleccionadaId = null;
     let alarmasSonadas = {};
 
@@ -114,12 +441,17 @@
     }
 
     async function cargarDatos() {
-      const resMesas = await fetch('/api/mesas');
-      mesas = await resMesas.json();
-      renderMesas();
+      const [resMesas, resHistorial, resProds] = await Promise.all([
+        fetch('/api/mesas'),
+        fetch('/api/historial'),
+        fetch('/api/productos')
+      ]);
 
-      const resHistorial = await fetch('/api/historial');
+      mesas = await resMesas.json();
       const dataHistorial = await resHistorial.json();
+      productos = await resProds.json();
+
+      renderMesas();
       renderHistorial(dataHistorial);
     }
 
@@ -139,66 +471,77 @@
         let claseEstado = m.estado;
 
         if (m.estado === 'ocupada') {
+          let montoTiempo = 0;
           if (m.modalidad === 'prepago' && m.finProgramado) {
             const restanteSeg = Math.floor((m.finProgramado - Date.now()) / 1000);
             tiempoTexto = formatearTiempo(restanteSeg);
-            subtexto = restanteSeg <= 0 ? '⚠️ ¡TIEMPO CUMPLIDO!' : `Prepago: ${m.prepagoMonto.toFixed(2)} Bs`;
+            montoTiempo = m.prepagoMonto;
             if (restanteSeg <= 0) claseEstado = 'agotado';
           } else {
             const transcurridoSeg = Math.floor((Date.now() - m.inicio) / 1000);
             tiempoTexto = formatearTiempo(transcurridoSeg);
             const minutos = Math.max(transcurridoSeg / 60, 15);
-            subtexto = `Acumulado: ${((minutos / 60) * m.tarifaHora).toFixed(2)} Bs`;
+            montoTiempo = (minutos / 60) * m.tarifaHora;
           }
+          const totalActual = montoTiempo + (m.totalBar || 0);
+          subtexto = `${totalActual.toFixed(2)} Bs`;
         }
 
         const badge = m.estado === 'ocupada' 
-          ? `<span class="badge-modalidad ${m.modalidad === 'prepago' ? 'badge-prepago' : 'badge-libre'}">${m.modalidad.toUpperCase()}</span>` 
+          ? `<span class="badge-modalidad ${m.modalidad === 'prepago' ? 'badge-prepago' : 'badge-libre'}">${m.modalidad}</span>` 
           : '';
 
         return `
           <div class="card ${claseEstado}">
-            ${badge}
-            <h3>${m.nombre}</h3>
-            <p style="color:#94a3b8; margin:0.3rem 0;">Tarifa: ${m.tarifaHora} Bs/hr</p>
-            <div class="timer" id="timer-${m.id}">${tiempoTexto}</div>
-            <div class="monto-vivo" id="monto-${m.id}">${subtexto}</div>
-            ${m.estado === 'disponible' 
-              ? `<button class="btn-start" onclick="abrirModal(${m.id})">Abrir Mesa</button>` 
-              : `<button class="btn-stop" onclick="detenerMesa(${m.id})">Cobrar / Liberar</button>`}
+            <div>
+              ${badge}
+              <h3>${m.nombre}</h3>
+              <div class="tarifa">Tarifa: ${m.tarifaHora} Bs/hr</div>
+              <div class="timer" id="timer-${m.id}">${tiempoTexto}</div>
+              <div class="monto-vivo" id="monto-${m.id}">${subtexto}</div>
+            </div>
+
+            <div>
+              ${m.estado === 'disponible' 
+                ? `<button class="btn-action btn-start" onclick="abrirModalApertura(${m.id})">Abrir Mesa</button>` 
+                : `<div class="acciones-grid">
+                    <button class="btn-action btn-bar-mesa" onclick="abrirModalConsumo(${m.id})">🛒 Bar</button>
+                    <button class="btn-action btn-stop" onclick="detenerMesa(${m.id})">Cobrar</button>
+                   </div>`
+              }
+            </div>
           </div>
         `;
       }).join('');
     }
 
-    function renderHistorial({ historial, totalRecaudado }) {
+    function renderHistorial({ historial, totalRecaudado, totalTiempo, totalBar }) {
       document.getElementById('total-caja').innerText = `Total: ${Number(totalRecaudado).toFixed(2)} Bs`;
+      document.getElementById('total-tiempo').innerText = `Tiempo: ${Number(totalTiempo).toFixed(2)} Bs`;
+      document.getElementById('total-bar').innerText = `Bar: ${Number(totalBar).toFixed(2)} Bs`;
+
       const tbody = document.getElementById('historial-body');
       if (!historial || historial.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#94a3b8;">Sin cobros aún</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#8b949e;">Sin cobros registrados</td></tr>';
         return;
       }
       tbody.innerHTML = historial.map(c => `
         <tr>
           <td><strong>${c.mesaNombre}</strong></td>
-          <td><span class="badge-modalidad ${c.modalidad === 'PREPAGO' ? 'badge-prepago' : 'badge-libre'}">${c.modalidad}</span></td>
+          <td><span class="badge-modalidad ${c.modalidad === 'PREPAGO' ? 'badge-prepago' : (c.modalidad === 'BARRA' ? 'badge-barra' : 'badge-libre')}">${c.modalidad}</span></td>
           <td>${c.horaInicio}</td>
           <td>${c.horaFin}</td>
-          <td>${c.minutosCobrados} min</td>
-          <td style="color:#4ade80; font-weight:bold;">${Number(c.totalCobrado).toFixed(2)} Bs</td>
+          <td>${c.minutosCobrados > 0 ? c.minutosCobrados + ' min' : '-'}</td>
+          <td class="monto-col">${Number(c.totalCobrado).toFixed(2)} Bs</td>
         </tr>
       `).join('');
     }
 
-    function abrirModal(id) {
+    // Modal Apertura
+    function abrirModalApertura(id) {
       mesaSeleccionadaId = id;
       document.getElementById('modal-titulo').innerText = `Abrir Mesa ${id}`;
       document.getElementById('modal-apertura').style.display = 'flex';
-    }
-
-    function cerrarModal() {
-      document.getElementById('modal-apertura').style.display = 'none';
-      mesaSeleccionadaId = null;
     }
 
     async function iniciarModalidad(modalidad, extra = {}) {
@@ -207,54 +550,204 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ modalidad, ...extra })
       });
-      cerrarModal();
+      cerrarModal('modal-apertura');
       cargarDatos();
     }
 
     function iniciarPrepagoPrompt(tipo) {
       if (tipo === 'tiempo') {
         const min = prompt('¿Cuántos minutos desea programar? (ej. 30, 60, 90):', '60');
-        if (min && !isNaN(min) && Number(min) > 0) {
-          iniciarModalidad('tiempo', { minutos: parseInt(min) });
-        }
+        if (min && !isNaN(min) && Number(min) > 0) iniciarModalidad('tiempo', { minutos: parseInt(min) });
       } else if (tipo === 'monto') {
         const monto = prompt('¿Cuánto dinero en Bs pagó el cliente? (ej. 10, 20):', '20');
-        if (monto && !isNaN(monto) && Number(monto) > 0) {
-          iniciarModalidad('monto', { monto: parseFloat(monto) });
-        }
+        if (monto && !isNaN(monto) && Number(monto) > 0) iniciarModalidad('monto', { monto: parseFloat(monto) });
       }
     }
 
-    async function detenerMesa(id) {
-      const res = await fetch(`/api/mesas/${id}/detener`, { method: 'POST' });
+    // Modal Consumo Mesa
+    function abrirModalConsumo(id) {
+      mesaSeleccionadaId = id;
+      const mesa = mesas.find(m => m.id === id);
+      document.getElementById('modal-consumo-titulo').innerText = `🛒 Cargar Bar - ${mesa.nombre}`;
+      
+      const select = document.getElementById('select-producto');
+      select.innerHTML = productos.map(p => `<option value="${p.id}">${p.nombre} - ${p.precio.toFixed(2)} Bs (Stock: ${p.stock})</option>`).join('');
+      
+      actualizarListaConsumosModal(mesa);
+      document.getElementById('modal-consumo').style.display = 'flex';
+    }
+
+    function actualizarListaConsumosModal(mesa) {
+      const div = document.getElementById('lista-consumos-actuales');
+      if (!mesa.consumos || mesa.consumos.length === 0) {
+        div.innerHTML = '<p style="color:#8b949e; margin:0.5rem 0;">Sin consumos de bar cargados.</p>';
+        return;
+      }
+      div.innerHTML = `<strong>Consumos cargados:</strong><br>` + mesa.consumos.map(c => `
+        <div style="display:flex; justify-content:space-between; margin:0.3rem 0; border-bottom:1px solid #30363d; padding-bottom:0.2rem;">
+          <span>${c.cantidad}x ${c.producto_nombre} (${c.total.toFixed(2)} Bs)</span>
+          <a href="#" style="color:#f85149; text-decoration:none;" onclick="eliminarConsumo(${c.id})">❌</a>
+        </div>
+      `).join('');
+    }
+
+    async function guardarConsumoMesa() {
+      const prodId = document.getElementById('select-producto').value;
+      const cant = document.getElementById('input-cantidad').value;
+      
+      const res = await fetch(`/api/mesas/${mesaSeleccionadaId}/consumo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productoId: prodId, cantidad: cant })
+      });
+      
       const data = await res.json();
-      delete alarmasSonadas[id];
-      alert(`✅ ${data.detalle.mesaNombre} cobrada.\nModalidad: ${data.detalle.modalidad}\nTiempo: ${data.detalle.minutos} min\nTotal: ${data.detalle.totalPagar} Bs`);
+      if (data.error) return alert('⚠️ ' + data.error);
+
+      document.getElementById('input-cantidad').value = 1;
+      await cargarDatos();
+      const mesa = mesas.find(m => m.id === mesaSeleccionadaId);
+      if (mesa) {
+        actualizarListaConsumosModal(mesa);
+        abrirModalConsumo(mesaSeleccionadaId);
+      }
+    }
+
+    async function eliminarConsumo(consumoId) {
+      await fetch(`/api/consumos/${consumoId}`, { method: 'DELETE' });
+      await cargarDatos();
+      const mesa = mesas.find(m => m.id === mesaSeleccionadaId);
+      if (mesa) {
+        actualizarListaConsumosModal(mesa);
+        abrirModalConsumo(mesaSeleccionadaId);
+      }
+    }
+
+    // Modal Venta Directa Barra
+    function abrirModalVentaDirecta() {
+      const select = document.getElementById('select-venta-directa');
+      select.innerHTML = productos.map(p => `<option value="${p.id}">${p.nombre} - ${p.precio.toFixed(2)} Bs (Stock: ${p.stock})</option>`).join('');
+      document.getElementById('modal-venta-directa').style.display = 'flex';
+    }
+
+    async function ejecutarVentaDirecta() {
+      const prodId = document.getElementById('select-venta-directa').value;
+      const cant = document.getElementById('input-cant-directa').value;
+
+      const res = await fetch('/api/bar/venta-directa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productoId: prodId, cantidad: cant })
+      });
+
+      const data = await res.json();
+      if (data.error) return alert('⚠️ ' + data.error);
+
+      alert(`✅ Venta registrada:\n${data.detalle.cantidad}x ${data.detalle.producto}\nTotal: ${data.detalle.total} Bs`);
+      cerrarModal('modal-venta-directa');
       cargarDatos();
     }
 
+    // Modal Inventario
+    function abrirModalProductos() {
+      const div = document.getElementById('tabla-productos-db');
+      div.innerHTML = productos.map(p => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid #30363d;">
+          <span><strong>${p.nombre}</strong> (${p.precio.toFixed(2)} Bs)</span>
+          <div>
+            <span>Stock: <strong>${p.stock}</strong></span>
+            <button style="padding:0.2rem 0.5rem; font-size:0.75rem; margin-left:0.5rem; background:#30363d; color:white; border:none; border-radius:4px; cursor:pointer;" onclick="ajustarStock(${p.id}, ${p.stock})">✏️</button>
+            <button style="padding:0.2rem 0.5rem; font-size:0.75rem; background:#7f1d1d; color:#fca5a5; border:none; border-radius:4px; cursor:pointer;" onclick="eliminarProducto(${p.id})">🗑️</button>
+          </div>
+        </div>
+      `).join('');
+      document.getElementById('modal-productos').style.display = 'flex';
+    }
+
+    async function crearProducto() {
+      const nombre = document.getElementById('nuevo-prod-nombre').value;
+      const precio = document.getElementById('nuevo-prod-precio').value;
+      const stock = document.getElementById('nuevo-prod-stock').value;
+      if (!nombre || !precio) return alert('Ingresa nombre y precio');
+
+      await fetch('/api/productos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nombre, precio, stock })
+      });
+
+      document.getElementById('nuevo-prod-nombre').value = '';
+      document.getElementById('nuevo-prod-precio').value = '';
+      document.getElementById('nuevo-prod-stock').value = '';
+      await cargarDatos();
+      abrirModalProductos();
+    }
+
+    async function ajustarStock(id, actual) {
+      const nuevo = prompt('Ingresa la nueva cantidad en stock:', actual);
+      if (nuevo !== null && !isNaN(nuevo) && Number(nuevo) >= 0) {
+        await fetch(`/api/productos/${id}/stock`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stock: parseInt(nuevo) })
+        });
+        await cargarDatos();
+        abrirModalProductos();
+      }
+    }
+
+    async function eliminarProducto(id) {
+      if (confirm('¿Deseas dar de baja este producto del catálogo?')) {
+        await fetch(`/api/productos/${id}`, { method: 'DELETE' });
+        await cargarDatos();
+        abrirModalProductos();
+      }
+    }
+
+    // Detener Mesa y Cobrar
+    async function detenerMesa(id) {
+      if (!confirm('¿Deseas finalizar y cobrar esta mesa?')) return;
+      
+      const res = await fetch(`/api/mesas/${id}/detener`, { method: 'POST' });
+      const data = await res.json();
+      delete alarmasSonadas[id];
+
+      const d = data.detalle;
+      alert(`🧾 LIQUIDACIÓN - ${d.mesaNombre}\n\n⏱️ Tiempo jugado: ${d.minutos} min\n💵 Cobro tiempo: ${d.montoTiempo} Bs\n🍺 Consumo Bar: ${d.montoBar} Bs\n--------------------------\n💰 TOTAL A COBRAR: ${d.totalPagar} Bs`);
+      cargarDatos();
+    }
+
+    function cerrarModal(id) {
+      document.getElementById(id).style.display = 'none';
+      mesaSeleccionadaId = null;
+    }
+
+    // Cronómetro en vivo
     setInterval(() => {
       mesas.forEach(m => {
         if (m.estado === 'ocupada') {
           const elTimer = document.getElementById(`timer-${m.id}`);
           const elMonto = document.getElementById(`monto-${m.id}`);
-          
+          let montoTiempo = 0;
+
           if (m.modalidad === 'prepago' && m.finProgramado) {
             const restanteSeg = Math.floor((m.finProgramado - Date.now()) / 1000);
             if (elTimer) elTimer.innerText = formatearTiempo(restanteSeg);
-            
-            if (restanteSeg <= 0) {
-              if (elMonto) elMonto.innerText = '⚠️ ¡TIEMPO CUMPLIDO!';
-              if (!alarmasSonadas[m.id]) {
-                reproducirAlarma();
-                alarmasSonadas[m.id] = true;
-              }
+            montoTiempo = m.prepagoMonto;
+            if (restanteSeg <= 0 && !alarmasSonadas[m.id]) {
+              reproducirAlarma();
+              alarmasSonadas[m.id] = true;
             }
           } else {
             const transcurridoSeg = Math.floor((Date.now() - m.inicio) / 1000);
             if (elTimer) elTimer.innerText = formatearTiempo(transcurridoSeg);
             const minutos = Math.max(transcurridoSeg / 60, 15);
-            if (elMonto) elMonto.innerText = `Acumulado: ${((minutos / 60) * m.tarifaHora).toFixed(2)} Bs`;
+            montoTiempo = (minutos / 60) * m.tarifaHora;
+          }
+          
+          if (elMonto) {
+            const totalActual = montoTiempo + (m.totalBar || 0);
+            elMonto.innerText = `${totalActual.toFixed(2)} Bs`;
           }
         }
       });

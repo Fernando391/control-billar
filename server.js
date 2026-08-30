@@ -1,172 +1,331 @@
 const express = require('express');
-const cors = require('cors');
-const Database = require('better-sqlite3');
+const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 
 const app = express();
-app.use(cors());
+const PORT = process.env.PORT || 10000;
+
 app.use(express.json());
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
-const db = new Database(path.join(__dirname, 'billar.db'));
+// Base de datos SQLite
+const db = new sqlite3.Database('./billar.db', (err) => {
+  if (err) console.error('Error al conectar SQLite:', err.message);
+  else console.log('📦 Conectado a la base de datos SQLite');
+});
 
-// Crear tablas base si no existen
-db.exec(`
-  CREATE TABLE IF NOT EXISTS mesas (
-    id INTEGER PRIMARY KEY,
-    nombre TEXT NOT NULL,
-    tarifaHora REAL NOT NULL,
-    estado TEXT DEFAULT 'disponible',
-    inicio INTEGER DEFAULT NULL
-  );
+// Inicialización de esquemas
+db.serialize(() => {
+  // 1. Historial de cobros
+  db.run(`
+    CREATE TABLE IF NOT EXISTS cobros (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mesa_id INTEGER,
+      mesa_nombre TEXT,
+      modalidad TEXT,
+      hora_inicio TEXT,
+      hora_fin TEXT,
+      minutos_cobrados INTEGER,
+      monto_tiempo REAL,
+      monto_productos REAL,
+      total_cobrado REAL,
+      fecha_timestamp INTEGER
+    )
+  `);
 
-  CREATE TABLE IF NOT EXISTS cobros (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    mesaId INTEGER,
-    mesaNombre TEXT,
-    horaInicio TEXT,
-    horaFin TEXT,
-    minutosCobrados INTEGER,
-    totalCobrado REAL,
-    fechaCreacion DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-`);
+  // 2. Catálogo de productos con STOCK
+  db.run(`
+    CREATE TABLE IF NOT EXISTS productos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nombre TEXT NOT NULL,
+      precio REAL NOT NULL,
+      stock INTEGER DEFAULT 0,
+      activo INTEGER DEFAULT 1
+    )
+  `);
 
-// Migración automática: añade columnas faltantes si la base de datos ya existía
-function asegurarColumna(tabla, columna, definicion) {
-  try {
-    db.exec(`ALTER TABLE ${tabla} ADD COLUMN ${columna} ${definicion};`);
-  } catch (e) {
-    // Si ya existe la columna, no hace nada
-  }
-}
+  // 3. Consumos activos por mesa
+  db.run(`
+    CREATE TABLE IF NOT EXISTS consumos_mesa (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mesa_id INTEGER NOT NULL,
+      producto_id INTEGER NOT NULL,
+      producto_nombre TEXT NOT NULL,
+      precio_unitario REAL NOT NULL,
+      cantidad INTEGER NOT NULL,
+      total REAL NOT NULL,
+      fecha_timestamp INTEGER
+    )
+  `);
 
-asegurarColumna('mesas', 'modalidad', "TEXT DEFAULT 'libre'");
-asegurarColumna('mesas', 'finProgramado', "INTEGER DEFAULT NULL");
-asegurarColumna('mesas', 'prepagoMonto', "REAL DEFAULT 0");
-asegurarColumna('cobros', 'modalidad', "TEXT DEFAULT 'LIBRE'");
+  // Insertar productos iniciales si está vacío
+  db.get('SELECT COUNT(*) as count FROM productos', (err, row) => {
+    if (row && row.count === 0) {
+      const stmt = db.prepare('INSERT INTO productos (nombre, precio, stock) VALUES (?, ?, ?)');
+      stmt.run('Cerveza Paceña 620ml', 15.0, 24);
+      stmt.run('Cerveza Huari 620ml', 18.0, 24);
+      stmt.run('Coca Cola 500ml', 7.0, 30);
+      stmt.run('Agua Vital 500ml', 5.0, 20);
+      stmt.run('Snacks / Papas', 6.0, 15);
+      stmt.finalize();
+    }
+  });
+});
 
-// Inicializar mesas por defecto si no existen
-const countMesas = db.prepare('SELECT count(*) as total FROM mesas').get();
-if (countMesas.total === 0) {
-  const insertMesa = db.prepare('INSERT INTO mesas (id, nombre, tarifaHora, estado, modalidad, inicio, finProgramado, prepagoMonto) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-  insertMesa.run(1, 'Mesa 1 (Pool)', 30, 'disponible', 'libre', null, null, 0);
-  insertMesa.run(2, 'Mesa 2 (Pool)', 30, 'disponible', 'libre', null, null, 0);
-  insertMesa.run(3, 'Mesa 3 (Carambola)', 40, 'disponible', 'libre', null, null, 0);
-  insertMesa.run(4, 'Mesa 4 (Pool)', 30, 'disponible', 'libre', null, null, 0);
-}
+// Estado en memoria de las 4 mesas (Tarifas exactas de tu captura: Mesa 1,2,4 = 30 Bs, Mesa 3 = 40 Bs)
+let mesas = [
+  { id: 1, nombre: 'Mesa 1 (Pool)', estado: 'disponible', tarifaHora: 30, modalidad: 'libre', inicio: null, finProgramado: null, prepagoMonto: 0 },
+  { id: 2, nombre: 'Mesa 2 (Pool)', estado: 'disponible', tarifaHora: 30, modalidad: 'libre', inicio: null, finProgramado: null, prepagoMonto: 0 },
+  { id: 3, nombre: 'Mesa 3 (Carambola)', estado: 'disponible', tarifaHora: 40, modalidad: 'libre', inicio: null, finProgramado: null, prepagoMonto: 0 },
+  { id: 4, nombre: 'Mesa 4 (Pool)', estado: 'disponible', tarifaHora: 30, modalidad: 'libre', inicio: null, finProgramado: null, prepagoMonto: 0 }
+];
 
-// 1. Obtener mesas
+// --- ENDPOINTS DE MESAS ---
+
 app.get('/api/mesas', (req, res) => {
-  try {
-    const mesas = db.prepare('SELECT * FROM mesas ORDER BY id ASC').all();
-    res.json(mesas);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+  db.all('SELECT * FROM consumos_mesa ORDER BY id ASC', (err, consumos) => {
+    if (err) return res.status(500).json({ error: err.message });
 
-// 2. Iniciar mesa (Tiempo Libre o Prepago)
-app.post('/api/mesas/:id/iniciar', (req, res) => {
-  try {
-    const mesaId = parseInt(req.params.id);
-    const { modalidad, minutos, monto } = req.body;
-
-    const mesa = db.prepare('SELECT * FROM mesas WHERE id = ?').get(mesaId);
-    if (!mesa) return res.status(404).json({ error: 'Mesa no encontrada' });
-    if (mesa.estado === 'ocupada') return res.status(400).json({ error: 'La mesa ya está ocupada' });
-
-    const ahora = Date.now();
-    let finProgramado = null;
-    let prepagoMonto = 0;
-    let tipoModalidad = 'libre';
-
-    if (modalidad === 'tiempo' && minutos > 0) {
-      tipoModalidad = 'prepago';
-      finProgramado = ahora + (minutos * 60 * 1000);
-      prepagoMonto = Number(((minutos / 60) * mesa.tarifaHora).toFixed(2));
-    } else if (modalidad === 'monto' && monto > 0) {
-      tipoModalidad = 'prepago';
-      prepagoMonto = Number(monto);
-      const minutosCalculados = (monto / mesa.tarifaHora) * 60;
-      finProgramado = ahora + Math.round(minutosCalculados * 60 * 1000);
-    }
-
-    db.prepare(`
-      UPDATE mesas 
-      SET estado = 'ocupada', modalidad = ?, inicio = ?, finProgramado = ?, prepagoMonto = ? 
-      WHERE id = ?
-    `).run(tipoModalidad, ahora, finProgramado, prepagoMonto, mesaId);
-
-    res.json({ mensaje: 'Mesa iniciada con éxito' });
-  } catch (err) {
-    console.error('Error al iniciar mesa:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// 3. Detener y cobrar mesa
-app.post('/api/mesas/:id/detener', (req, res) => {
-  try {
-    const mesaId = parseInt(req.params.id);
-    const mesa = db.prepare('SELECT * FROM mesas WHERE id = ?').get(mesaId);
-
-    if (!mesa || mesa.estado !== 'ocupada' || !mesa.inicio) {
-      return res.status(400).json({ error: 'Mesa no válida o inactiva' });
-    }
-
-    const fin = Date.now();
-    let minutosJugados = Math.ceil((fin - mesa.inicio) / (1000 * 60));
-    let totalPagar = 0;
-
-    if (mesa.modalidad === 'prepago') {
-      totalPagar = mesa.prepagoMonto;
-    } else {
-      const minutosCobro = Math.max(minutosJugados, 15); // Mínimo 15 min
-      totalPagar = Number(((minutosCobro / 60) * mesa.tarifaHora).toFixed(2));
-    }
-
-    const horaInicioStr = new Date(mesa.inicio).toLocaleTimeString();
-    const horaFinStr = new Date(fin).toLocaleTimeString();
-
-    db.prepare(`
-      INSERT INTO cobros (mesaId, mesaNombre, modalidad, horaInicio, horaFin, minutosCobrados, totalCobrado)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(mesa.id, mesa.nombre, (mesa.modalidad || 'LIBRE').toUpperCase(), horaInicioStr, horaFinStr, minutosJugados, totalPagar);
-
-    db.prepare(`
-      UPDATE mesas 
-      SET estado = 'disponible', modalidad = 'libre', inicio = NULL, finProgramado = NULL, prepagoMonto = 0 
-      WHERE id = ?
-    `).run(mesaId);
-
-    res.json({
-      mensaje: 'Mesa finalizada',
-      detalle: {
-        mesaNombre: mesa.nombre,
-        modalidad: (mesa.modalidad || 'libre'),
-        minutos: minutosJugados,
-        totalPagar: totalPagar
-      }
+    const mesasConConsumos = mesas.map(m => {
+      const items = (consumos || []).filter(c => c.mesa_id === m.id);
+      const totalBar = items.reduce((acc, cur) => acc + cur.total, 0);
+      return { ...m, consumos: items, totalBar };
     });
-  } catch (err) {
-    console.error('Error al detener mesa:', err);
-    res.status(500).json({ error: err.message });
-  }
+
+    res.json(mesasConConsumos);
+  });
 });
 
-// 4. Historial
-app.get('/api/historial', (req, res) => {
-  try {
-    const historial = db.prepare('SELECT * FROM cobros ORDER BY id DESC LIMIT 20').all();
-    const totalRecaudado = db.prepare('SELECT COALESCE(SUM(totalCobrado), 0) as total FROM cobros').get().total;
-    res.json({ historial, totalRecaudado: Number(totalRecaudado.toFixed(2)) });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+app.post('/api/mesas/:id/iniciar', (req, res) => {
+  const id = parseInt(req.params.id);
+  const { modalidad, minutos, monto } = req.body;
+  const mesa = mesas.find(m => m.id === id);
+
+  if (!mesa) return res.status(404).json({ error: 'Mesa no encontrada' });
+  if (mesa.estado === 'ocupada') return res.status(400).json({ error: 'Mesa ocupada' });
+
+  const ahora = Date.now();
+  mesa.estado = 'ocupada';
+  mesa.inicio = ahora;
+
+  db.run('DELETE FROM consumos_mesa WHERE mesa_id = ?', [id]);
+
+  if (modalidad === 'tiempo' && minutos) {
+    mesa.modalidad = 'prepago';
+    mesa.prepagoMonto = (minutos / 60) * mesa.tarifaHora;
+    mesa.finProgramado = ahora + (minutos * 60 * 1000);
+  } else if (modalidad === 'monto' && monto) {
+    mesa.modalidad = 'prepago';
+    mesa.prepagoMonto = parseFloat(monto);
+    const minCalculados = (mesa.prepagoMonto / mesa.tarifaHora) * 60;
+    mesa.finProgramado = ahora + (minCalculados * 60 * 1000);
+  } else {
+    mesa.modalidad = 'libre';
+    mesa.finProgramado = null;
+    mesa.prepagoMonto = 0;
   }
+
+  res.json({ mensaje: `${mesa.nombre} iniciada`, mesa });
 });
-// En lugar de app.listen(3000, ...)
-const PORT = process.env.PORT || 3000;
+
+app.post('/api/mesas/:id/detener', (req, res) => {
+  const id = parseInt(req.params.id);
+  const mesa = mesas.find(m => m.id === id);
+
+  if (!mesa || mesa.estado === 'disponible') {
+    return res.status(400).json({ error: 'La mesa no está activa' });
+  }
+
+  const fin = Date.now();
+  const duracionMinutos = Math.max(1, Math.round((fin - mesa.inicio) / 60000));
+  let totalTiempo = 0;
+  let modalidadGuardada = '';
+
+  if (mesa.modalidad === 'prepago') {
+    totalTiempo = mesa.prepagoMonto;
+    modalidadGuardada = 'PREPAGO';
+  } else {
+    const minACobrar = Math.max(duracionMinutos, 15);
+    totalTiempo = (minACobrar / 60) * mesa.tarifaHora;
+    modalidadGuardada = 'LIBRE';
+  }
+
+  db.all('SELECT * FROM consumos_mesa WHERE mesa_id = ?', [id], (err, items) => {
+    const totalBar = items ? items.reduce((acc, c) => acc + c.total, 0) : 0;
+    const granTotal = parseFloat((totalTiempo + totalBar).toFixed(2));
+
+    const inicioStr = new Date(mesa.inicio).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const finStr = new Date(fin).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const query = `
+      INSERT INTO cobros (mesa_id, mesa_nombre, modalidad, hora_inicio, hora_fin, minutos_cobrados, monto_tiempo, monto_productos, total_cobrado, fecha_timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+    db.run(query, [mesa.id, mesa.nombre, modalidadGuardada, inicioStr, finStr, duracionMinutos, totalTiempo, totalBar, granTotal, fin], function() {
+      db.run('DELETE FROM consumos_mesa WHERE mesa_id = ?', [id]);
+
+      mesa.estado = 'disponible';
+      mesa.inicio = null;
+      mesa.finProgramado = null;
+      mesa.prepagoMonto = 0;
+      mesa.modalidad = 'libre';
+
+      res.json({
+        mensaje: 'Mesa cobrada exitosamente',
+        detalle: {
+          mesaNombre: mesa.nombre,
+          modalidad: modalidadGuardada,
+          minutos: duracionMinutos,
+          montoTiempo: totalTiempo.toFixed(2),
+          montoBar: totalBar.toFixed(2),
+          totalPagar: granTotal.toFixed(2)
+        }
+      });
+    });
+  });
+});
+
+// --- ENDPOINTS DE BAR Y PRODUCTOS ---
+
+app.get('/api/productos', (req, res) => {
+  db.all('SELECT * FROM productos WHERE activo = 1 ORDER BY nombre ASC', (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+app.post('/api/productos', (req, res) => {
+  const { nombre, precio, stock } = req.body;
+  if (!nombre || precio === undefined) return res.status(400).json({ error: 'Nombre y precio requeridos' });
+
+  db.run('INSERT INTO productos (nombre, precio, stock) VALUES (?, ?, ?)', 
+    [nombre.trim(), parseFloat(precio), parseInt(stock) || 0], 
+    function(err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID, nombre, precio, stock: parseInt(stock) || 0 });
+    }
+  );
+});
+
+app.put('/api/productos/:id/stock', (req, res) => {
+  const id = parseInt(req.params.id);
+  const { stock } = req.body;
+
+  db.run('UPDATE productos SET stock = ? WHERE id = ?', [parseInt(stock), id], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ mensaje: 'Stock actualizado' });
+  });
+});
+
+app.delete('/api/productos/:id', (req, res) => {
+  const id = parseInt(req.params.id);
+  db.run('UPDATE productos SET activo = 0 WHERE id = ?', [id], (err) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ mensaje: 'Producto desactivado' });
+  });
+});
+
+app.post('/api/mesas/:id/consumo', (req, res) => {
+  const mesaId = parseInt(req.params.id);
+  const { productoId, cantidad } = req.body;
+  const cant = parseInt(cantidad) || 1;
+
+  db.get('SELECT * FROM productos WHERE id = ? AND activo = 1', [productoId], (err, prod) => {
+    if (!prod) return res.status(404).json({ error: 'Producto no disponible' });
+    if (prod.stock < cant) {
+      return res.status(400).json({ error: `Stock insuficiente (Quedan ${prod.stock} unidades)` });
+    }
+
+    const total = prod.precio * cant;
+    const stmt = `INSERT INTO consumos_mesa (mesa_id, producto_id, producto_nombre, precio_unitario, cantidad, total, fecha_timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)`;
+    
+    db.run(stmt, [mesaId, prod.id, prod.nombre, prod.precio, cant, total, Date.now()], function(err) {
+      if (err) return res.status(500).json({ error: err.message });
+      
+      db.run('UPDATE productos SET stock = stock - ? WHERE id = ?', [cant, prod.id], () => {
+        res.json({ mensaje: 'Consumo cargado y stock descontado' });
+      });
+    });
+  });
+});
+
+app.delete('/api/consumos/:id', (req, res) => {
+  const consumoId = parseInt(req.params.id);
+  
+  db.get('SELECT * FROM consumos_mesa WHERE id = ?', [consumoId], (err, consumo) => {
+    if (!consumo) return res.status(404).json({ error: 'Consumo no encontrado' });
+
+    db.run('DELETE FROM consumos_mesa WHERE id = ?', [consumoId], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      db.run('UPDATE productos SET stock = stock + ? WHERE id = ?', [consumo.cantidad, consumo.producto_id], () => {
+        res.json({ mensaje: 'Consumo cancelado y stock restablecido' });
+      });
+    });
+  });
+});
+
+app.post('/api/bar/venta-directa', (req, res) => {
+  const { productoId, cantidad } = req.body;
+  const cant = parseInt(cantidad) || 1;
+
+  db.get('SELECT * FROM productos WHERE id = ? AND activo = 1', [productoId], (err, prod) => {
+    if (!prod) return res.status(404).json({ error: 'Producto no disponible' });
+    if (prod.stock < cant) {
+      return res.status(400).json({ error: `Stock insuficiente (Quedan ${prod.stock} unidades)` });
+    }
+
+    const total = parseFloat((prod.precio * cant).toFixed(2));
+    const ahora = Date.now();
+    const horaStr = new Date(ahora).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const query = `
+      INSERT INTO cobros (mesa_id, mesa_nombre, modalidad, hora_inicio, hora_fin, minutos_cobrados, monto_tiempo, monto_productos, total_cobrado, fecha_timestamp)
+      VALUES (0, 'Barra / Mostrador', 'BARRA', ?, ?, 0, 0, ?, ?, ?)
+    `;
+
+    db.run(query, [horaStr, horaStr, total, total, ahora], function(err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      db.run('UPDATE productos SET stock = stock - ? WHERE id = ?', [cant, prod.id], () => {
+        res.json({
+          mensaje: 'Venta de mostrador realizada',
+          detalle: {
+            producto: prod.nombre,
+            cantidad: cant,
+            total: total.toFixed(2)
+          }
+        });
+      });
+    });
+  });
+});
+
+app.get('/api/historial', (req, res) => {
+  db.all('SELECT * FROM cobros ORDER BY id DESC LIMIT 50', (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    
+    db.get('SELECT SUM(total_cobrado) as total, SUM(monto_tiempo) as totalTiempo, SUM(monto_productos) as totalBar FROM cobros', (err, sum) => {
+      res.json({
+        historial: (rows || []).map(r => ({
+          id: r.id,
+          mesaNombre: r.mesa_nombre,
+          modalidad: r.modalidad,
+          horaInicio: r.hora_inicio,
+          horaFin: r.hora_fin,
+          minutosCobrados: r.minutos_cobrados,
+          montoTiempo: r.monto_tiempo,
+          montoBar: r.monto_productos,
+          totalCobrado: r.total_cobrado
+        })),
+        totalRecaudado: sum && sum.total ? sum.total : 0,
+        totalTiempo: sum && sum.totalTiempo ? sum.totalTiempo : 0,
+        totalBar: sum && sum.totalBar ? sum.totalBar : 0
+      });
+    });
+  });
+});
+
 app.listen(PORT, () => {
-  console.log(`🎱 Servidor corriendo en el puerto ${PORT}`);
+  console.log(`🎱 Servidor de Billar y Bar corriendo en el puerto ${PORT}`);
 });
