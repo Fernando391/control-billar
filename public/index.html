@@ -69,7 +69,7 @@
       margin-bottom: 2.5rem;
     }
 
-    /* Tarjetas estilo exacto a tu captura */
+    /* Tarjetas estilo exacto */
     .card {
       background: #161b22;
       border-radius: 12px;
@@ -516,25 +516,35 @@
     }
 
     function renderHistorial({ historial, totalRecaudado, totalTiempo, totalBar }) {
-      document.getElementById('total-caja').innerText = `Total: ${Number(totalRecaudado).toFixed(2)} Bs`;
-      document.getElementById('total-tiempo').innerText = `Tiempo: ${Number(totalTiempo).toFixed(2)} Bs`;
-      document.getElementById('total-bar').innerText = `Bar: ${Number(totalBar).toFixed(2)} Bs`;
+      document.getElementById('total-caja').innerText = `Total: ${Number(totalRecaudado || 0).toFixed(2)} Bs`;
+      document.getElementById('total-tiempo').innerText = `Tiempo: ${Number(totalTiempo || 0).toFixed(2)} Bs`;
+      document.getElementById('total-bar').innerText = `Bar: ${Number(totalBar || 0).toFixed(2)} Bs`;
 
       const tbody = document.getElementById('historial-body');
       if (!historial || historial.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#8b949e;">Sin cobros registrados</td></tr>';
         return;
       }
-      tbody.innerHTML = historial.map(c => `
-        <tr>
-          <td><strong>${c.mesaNombre}</strong></td>
-          <td><span class="badge-modalidad ${c.modalidad === 'PREPAGO' ? 'badge-prepago' : (c.modalidad === 'BARRA' ? 'badge-barra' : 'badge-libre')}">${c.modalidad}</span></td>
-          <td>${c.horaInicio}</td>
-          <td>${c.horaFin}</td>
-          <td>${c.minutosCobrados > 0 ? c.minutosCobrados + ' min' : '-'}</td>
-          <td class="monto-col">${Number(c.totalCobrado).toFixed(2)} Bs</td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = historial.map(c => {
+        const nombre = c.mesaNombre || c.mesa_nombre || 'Mesa';
+        const mod = c.modalidad || 'LIBRE';
+        const inicio = c.horaInicio || c.hora_inicio || '-';
+        const fin = c.horaFin || c.hora_fin || '-';
+        const minutos = c.minutosCobrados || c.minutos_cobrados || 0;
+        const total = Number(c.totalCobrado || c.total_cobrado || 0).toFixed(2);
+        const badgeClass = mod === 'PREPAGO' ? 'badge-prepago' : (mod === 'BARRA' ? 'badge-barra' : 'badge-libre');
+
+        return `
+          <tr>
+            <td><strong>${nombre}</strong></td>
+            <td><span class="badge-modalidad ${badgeClass}">${mod}</span></td>
+            <td>${inicio}</td>
+            <td>${fin}</td>
+            <td>${minutos > 0 ? minutos + ' min' : '-'}</td>
+            <td class="monto-col">${total} Bs</td>
+          </tr>
+        `;
+      }).join('');
     }
 
     // Modal Apertura
