@@ -69,7 +69,6 @@
       margin-bottom: 2.5rem;
     }
 
-    /* Tarjetas estilo exacto */
     .card {
       background: #161b22;
       border-radius: 12px;
@@ -175,7 +174,6 @@
       background: #388bfd;
     }
 
-    /* Panel de Historial */
     .panel-historial {
       background: #161b22;
       border-radius: 12px;
@@ -198,6 +196,7 @@
       display: flex;
       gap: 0.6rem;
       flex-wrap: wrap;
+      align-items: center;
     }
     .badge-total {
       background: #238636;
@@ -234,7 +233,6 @@
       font-weight: 700;
     }
 
-    /* Modales */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -325,6 +323,7 @@
           <div class="badge-total badge-total-sub" id="total-tiempo">Tiempo: 0.00 Bs</div>
           <div class="badge-total badge-total-sub" id="total-bar">Bar: 0.00 Bs</div>
           <div class="badge-total" id="total-caja">Total: 0.00 Bs</div>
+          <button style="background:transparent; border:1px solid #475569; color:#94a3b8; padding:0.3rem 0.6rem; border-radius:6px; cursor:pointer; font-size:0.75rem;" onclick="limpiarHistorial()">🧹 Limpiar</button>
         </div>
       </div>
       <div style="overflow-x: auto;">
@@ -345,7 +344,7 @@
     </div>
   </div>
 
-  <!-- Modal 1: Elegir Modalidad Apertura -->
+  <!-- Modal 1: Modalidad Apertura -->
   <div class="modal-overlay" id="modal-apertura">
     <div class="modal">
       <h3 id="modal-titulo">Abrir Mesa</h3>
@@ -526,12 +525,12 @@
         return;
       }
       tbody.innerHTML = historial.map(c => {
-        const nombre = c.mesaNombre || c.mesa_nombre || 'Mesa';
+        const nombre = c.mesaNombre || 'Mesa';
         const mod = c.modalidad || 'LIBRE';
-        const inicio = c.horaInicio || c.hora_inicio || '-';
-        const fin = c.horaFin || c.hora_fin || '-';
-        const minutos = c.minutosCobrados || c.minutos_cobrados || 0;
-        const total = Number(c.totalCobrado || c.total_cobrado || 0).toFixed(2);
+        const inicio = c.horaInicio || '-';
+        const fin = c.horaFin || '-';
+        const minutos = c.minutosCobrados > 0 ? c.minutosCobrados + ' min' : '-';
+        const total = Number(c.totalCobrado || 0).toFixed(2);
         const badgeClass = mod === 'PREPAGO' ? 'badge-prepago' : (mod === 'BARRA' ? 'badge-barra' : 'badge-libre');
 
         return `
@@ -540,14 +539,13 @@
             <td><span class="badge-modalidad ${badgeClass}">${mod}</span></td>
             <td>${inicio}</td>
             <td>${fin}</td>
-            <td>${minutos > 0 ? minutos + ' min' : '-'}</td>
+            <td>${minutos}</td>
             <td class="monto-col">${total} Bs</td>
           </tr>
         `;
       }).join('');
     }
 
-    // Modal Apertura
     function abrirModalApertura(id) {
       mesaSeleccionadaId = id;
       document.getElementById('modal-titulo').innerText = `Abrir Mesa ${id}`;
@@ -574,7 +572,6 @@
       }
     }
 
-    // Modal Consumo Mesa
     function abrirModalConsumo(id) {
       mesaSeleccionadaId = id;
       const mesa = mesas.find(m => m.id === id);
@@ -633,7 +630,6 @@
       }
     }
 
-    // Modal Venta Directa Barra
     function abrirModalVentaDirecta() {
       const select = document.getElementById('select-venta-directa');
       select.innerHTML = productos.map(p => `<option value="${p.id}">${p.nombre} - ${p.precio.toFixed(2)} Bs (Stock: ${p.stock})</option>`).join('');
@@ -658,7 +654,6 @@
       cargarDatos();
     }
 
-    // Modal Inventario
     function abrirModalProductos() {
       const div = document.getElementById('tabla-productos-db');
       div.innerHTML = productos.map(p => `
@@ -714,7 +709,6 @@
       }
     }
 
-    // Detener Mesa y Cobrar
     async function detenerMesa(id) {
       if (!confirm('¿Deseas finalizar y cobrar esta mesa?')) return;
       
@@ -727,12 +721,18 @@
       cargarDatos();
     }
 
+    async function limpiarHistorial() {
+      if (confirm('¿Deseas reiniciar la tabla del historial de cobros?')) {
+        await fetch('/api/historial/limpiar', { method: 'POST' });
+        cargarDatos();
+      }
+    }
+
     function cerrarModal(id) {
       document.getElementById(id).style.display = 'none';
       mesaSeleccionadaId = null;
     }
 
-    // Cronómetro en vivo
     setInterval(() => {
       mesas.forEach(m => {
         if (m.estado === 'ocupada') {

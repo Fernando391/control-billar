@@ -16,7 +16,6 @@ const db = new sqlite3.Database('./billar.db', (err) => {
 
 // Inicialización de esquemas
 db.serialize(() => {
-  // 1. Historial de cobros
   db.run(`
     CREATE TABLE IF NOT EXISTS cobros (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,7 +32,6 @@ db.serialize(() => {
     )
   `);
 
-  // 2. Catálogo de productos con STOCK
   db.run(`
     CREATE TABLE IF NOT EXISTS productos (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,7 +42,6 @@ db.serialize(() => {
     )
   `);
 
-  // 3. Consumos activos por mesa
   db.run(`
     CREATE TABLE IF NOT EXISTS consumos_mesa (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,7 +55,7 @@ db.serialize(() => {
     )
   `);
 
-  // Insertar productos iniciales si está vacío
+  // Carga inicial de productos si está vacía
   db.get('SELECT COUNT(*) as count FROM productos', (err, row) => {
     if (row && row.count === 0) {
       const stmt = db.prepare('INSERT INTO productos (nombre, precio, stock) VALUES (?, ?, ?)');
@@ -72,7 +69,6 @@ db.serialize(() => {
   });
 });
 
-// Estado en memoria de las 4 mesas (Tarifas exactas de tu captura: Mesa 1,2,4 = 30 Bs, Mesa 3 = 40 Bs)
 let mesas = [
   { id: 1, nombre: 'Mesa 1 (Pool)', estado: 'disponible', tarifaHora: 30, modalidad: 'libre', inicio: null, finProgramado: null, prepagoMonto: 0 },
   { id: 2, nombre: 'Mesa 2 (Pool)', estado: 'disponible', tarifaHora: 30, modalidad: 'libre', inicio: null, finProgramado: null, prepagoMonto: 0 },
@@ -301,31 +297,55 @@ app.post('/api/bar/venta-directa', (req, res) => {
   });
 });
 
+// HISTORIAL COMPATIBLE 100% CON REGISTROS VIEJOS Y NUEVOS
 app.get('/api/historial', (req, res) => {
   db.all('SELECT * FROM cobros ORDER BY id DESC LIMIT 50', (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
-    
-    db.get('SELECT SUM(total_cobrado) as total, SUM(monto_tiempo) as totalTiempo, SUM(monto_productos) as totalBar FROM cobros', (err, sum) => {
-      res.json({
-        historial: (rows || []).map(r => ({
-          id: r.id,
-          mesaNombre: r.mesa_nombre,
-          modalidad: r.modalidad,
-          horaInicio: r.hora_inicio,
-          horaFin: r.hora_fin,
-          minutosCobrados: r.minutos_cobrados,
-          montoTiempo: r.monto_tiempo,
-          montoBar: r.monto_productos,
-          totalCobrado: r.total_cobrado
-        })),
-        totalRecaudado: sum && sum.total ? sum.total : 0,
-        totalTiempo: sum && sum.totalTiempo ? sum.totalTiempo : 0,
-        totalBar: sum && sum.totalBar ? sum.totalBar : 0
-      });
+
+    const safeRows = (rows || []).map(r => {
+      const mesaNombre = r.mesa_nombre || r.mesaNombre || r.mesa || (`Mesa ${r.mesa_id || ''}`);
+      const modalidad = (r.modalidad || 'LIBRE').toUpperCase();
+      const horaInicio = r.hora_inicio || r.horaInicio || r.inicio || '-';
+      const horaFin = r.hora_fin || r.horaFin || r.fin || '-';
+      const minutosCobrados = r.minutos_cobrados ?? r.minutosCobrados ?? r.minutos ?? r.duracion ?? 0;
+      
+      const totalCobrado = Number(r.total_cobrado ?? r.totalCobrado ?? r.total ?? r.monto ?? 0);
+      const montoBar = Number(r.monto_productos ?? r.montoProductos ?? r.monto_bar ?? 0);
+      const montoTiempo = Number(r.monto_tiempo ?? r.montoTiempo ?? (totalCobrado - montoBar));
+
+      return {
+        id: r.id,
+        mesaNombre,
+        modalidad,
+        horaInicio,
+        horaFin,
+        minutosCobrados,
+        montoTiempo,
+        montoBar,
+        totalCobrado
+      };
+    });
+
+    const totalRecaudado = safeRows.reduce((acc, cur) => acc + cur.totalCobrado, 0);
+    const totalTiempo = safeRows.reduce((acc, cur) => acc + cur.montoTiempo, 0);
+    const totalBar = safeRows.reduce((acc, cur) => acc + cur.montoBar, 0);
+
+    res.json({
+      historial: safeRows,
+      totalRecaudado,
+      totalTiempo,
+      totalBar
     });
   });
 });
 
+// Endpoint para limpiar cobros de prueba si lo deseas
+app.post('/api/historial/limpiar', (req, res) => {
+  db.run('DELETE FROM cobros', () => {
+    res.json({ mensaje: 'Historial reiniciado' });
+  });
+});
+
 app.listen(PORT, () => {
-  console.log(`🎱 Servidor de Billar y Bar corriendo en el puerto ${PORT}`);
+  console.log(`🎱 Servidor corriendo en el puerto ${PORT}`);
 });
