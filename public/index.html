@@ -62,7 +62,7 @@
     <div class="panel-historial">
       <div class="resumen">
         <h2>Historial de Cobros</h2>
-        <div class="total-badge" id="total-caja">Total Recaudado: $0.00</div>
+        <div class="total-badge" id="total-caja">Total Recaudado: 0.00 Bs</div>
       </div>
       <table>
         <thead>
@@ -87,7 +87,7 @@
       <div class="modal-options">
         <button class="opt-btn" onclick="iniciarModalidad('libre')">⏱️ <strong>Tiempo Libre</strong> (Paga al salir)</button>
         <button class="opt-btn" onclick="iniciarPrepagoPrompt('tiempo')">⏳ <strong>Prepago por Minutos</strong> (Ej. 30 o 60 min)</button>
-        <button class="opt-btn" onclick="iniciarPrepagoPrompt('monto')">💵 <strong>Prepago por Dinero</strong> (Ej. $10, $20)</button>
+        <button class="opt-btn" onclick="iniciarPrepagoPrompt('monto')">💵 <strong>Prepago por Dinero</strong> (Ej. 10 Bs, 20 Bs)</button>
       </div>
       <button class="btn-cancel" onclick="cerrarModal()">Cancelar</button>
     </div>
@@ -104,7 +104,7 @@
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime); // Tono A5
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
         gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
@@ -135,20 +135,20 @@
       const container = document.getElementById('mesas-container');
       container.innerHTML = mesas.map(m => {
         let tiempoTexto = '00:00:00';
-        let subtexto = '$0.00';
+        let subtexto = '0.00 Bs';
         let claseEstado = m.estado;
 
         if (m.estado === 'ocupada') {
           if (m.modalidad === 'prepago' && m.finProgramado) {
             const restanteSeg = Math.floor((m.finProgramado - Date.now()) / 1000);
             tiempoTexto = formatearTiempo(restanteSeg);
-            subtexto = restanteSeg <= 0 ? '⚠️ ¡TIEMPO CUMPLIDO!' : `Prepago: $${m.prepagoMonto.toFixed(2)}`;
+            subtexto = restanteSeg <= 0 ? '⚠️ ¡TIEMPO CUMPLIDO!' : `Prepago: ${m.prepagoMonto.toFixed(2)} Bs`;
             if (restanteSeg <= 0) claseEstado = 'agotado';
           } else {
             const transcurridoSeg = Math.floor((Date.now() - m.inicio) / 1000);
             tiempoTexto = formatearTiempo(transcurridoSeg);
             const minutos = Math.max(transcurridoSeg / 60, 15);
-            subtexto = `Acumulado: $${((minutos / 60) * m.tarifaHora).toFixed(2)}`;
+            subtexto = `Acumulado: ${((minutos / 60) * m.tarifaHora).toFixed(2)} Bs`;
           }
         }
 
@@ -160,7 +160,7 @@
           <div class="card ${claseEstado}">
             ${badge}
             <h3>${m.nombre}</h3>
-            <p style="color:#94a3b8; margin:0.3rem 0;">Tarifa: $${m.tarifaHora}/hr</p>
+            <p style="color:#94a3b8; margin:0.3rem 0;">Tarifa: ${m.tarifaHora} Bs/hr</p>
             <div class="timer" id="timer-${m.id}">${tiempoTexto}</div>
             <div class="monto-vivo" id="monto-${m.id}">${subtexto}</div>
             ${m.estado === 'disponible' 
@@ -172,7 +172,7 @@
     }
 
     function renderHistorial({ historial, totalRecaudado }) {
-      document.getElementById('total-caja').innerText = `Total: $${Number(totalRecaudado).toFixed(2)}`;
+      document.getElementById('total-caja').innerText = `Total: ${Number(totalRecaudado).toFixed(2)} Bs`;
       const tbody = document.getElementById('historial-body');
       if (!historial || historial.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#94a3b8;">Sin cobros aún</td></tr>';
@@ -185,12 +185,11 @@
           <td>${c.horaInicio}</td>
           <td>${c.horaFin}</td>
           <td>${c.minutosCobrados} min</td>
-          <td style="color:#4ade80; font-weight:bold;">$${Number(c.totalCobrado).toFixed(2)}</td>
+          <td style="color:#4ade80; font-weight:bold;">${Number(c.totalCobrado).toFixed(2)} Bs</td>
         </tr>
       `).join('');
     }
 
-    // Control del Modal
     function abrirModal(id) {
       mesaSeleccionadaId = id;
       document.getElementById('modal-titulo').innerText = `Abrir Mesa ${id}`;
@@ -219,7 +218,7 @@
           iniciarModalidad('tiempo', { minutos: parseInt(min) });
         }
       } else if (tipo === 'monto') {
-        const monto = prompt('¿Cuánto dinero pagó el cliente? (ej. 10, 20):', '20');
+        const monto = prompt('¿Cuánto dinero en Bs pagó el cliente? (ej. 10, 20):', '20');
         if (monto && !isNaN(monto) && Number(monto) > 0) {
           iniciarModalidad('monto', { monto: parseFloat(monto) });
         }
@@ -230,11 +229,10 @@
       const res = await fetch(`/api/mesas/${id}/detener`, { method: 'POST' });
       const data = await res.json();
       delete alarmasSonadas[id];
-      alert(`✅ ${data.detalle.mesaNombre} cobrada.\nModalidad: ${data.detalle.modalidad}\nTiempo: ${data.detalle.minutos} min\nTotal: $${data.detalle.totalPagar}`);
+      alert(`✅ ${data.detalle.mesaNombre} cobrada.\nModalidad: ${data.detalle.modalidad}\nTiempo: ${data.detalle.minutos} min\nTotal: ${data.detalle.totalPagar} Bs`);
       cargarDatos();
     }
 
-    // Cronómetro en vivo y detección de tiempo agotado
     setInterval(() => {
       mesas.forEach(m => {
         if (m.estado === 'ocupada') {
@@ -247,7 +245,6 @@
             
             if (restanteSeg <= 0) {
               if (elMonto) elMonto.innerText = '⚠️ ¡TIEMPO CUMPLIDO!';
-              // Sonar alarma una vez al vencerse
               if (!alarmasSonadas[m.id]) {
                 reproducirAlarma();
                 alarmasSonadas[m.id] = true;
@@ -257,7 +254,7 @@
             const transcurridoSeg = Math.floor((Date.now() - m.inicio) / 1000);
             if (elTimer) elTimer.innerText = formatearTiempo(transcurridoSeg);
             const minutos = Math.max(transcurridoSeg / 60, 15);
-            if (elMonto) elMonto.innerText = `Acumulado: $${((minutos / 60) * m.tarifaHora).toFixed(2)}`;
+            if (elMonto) elMonto.innerText = `Acumulado: ${((minutos / 60) * m.tarifaHora).toFixed(2)} Bs`;
           }
         }
       });
