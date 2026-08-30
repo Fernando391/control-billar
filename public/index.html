@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control de Billar - Prepago y Libre</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #f8fafc; padding: 2rem 1rem; margin: 0; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 2rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-bottom: 3rem; }
+    
+    .card { background: #1e293b; border-radius: 12px; padding: 1.5rem; border: 2px solid #334155; text-align: center; transition: all 0.2s; }
+    .card.disponible { border-color: #22c55e; }
+    .card.ocupada { border-color: #3b82f6; background: #172033; }
+    .card.agotado { border-color: #ef4444; background: #3b1419; animation: parpadeo 1s infinite alternate; }
+
+    @keyframes parpadeo {
+      from { box-shadow: 0 0 5px #ef4444; }
+      to { box-shadow: 0 0 20px #ef4444; }
+    }
+
+    .badge-modalidad { display: inline-block; font-size: 0.8rem; font-weight: bold; padding: 0.2rem 0.6rem; border-radius: 6px; margin-bottom: 0.5rem; }
+    .badge-libre { background: #0284c7; color: white; }
+    .badge-prepago { background: #d97706; color: white; }
+
+    .timer { font-size: 2.2rem; font-weight: bold; margin: 0.5rem 0; font-family: monospace; color: #38bdf8; }
+    .card.agotado .timer { color: #f87171; }
+    .monto-vivo { font-size: 1.15rem; color: #fbbf24; margin-bottom: 1.2rem; font-weight: 700; }
+
+    button { width: 100%; padding: 0.8rem; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 1rem; }
+    .btn-start { background: #22c55e; color: #052e16; }
+    .btn-stop { background: #ef4444; color: #ffffff; }
+
+    /* Modal de Selección de Apertura */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .modal { background: #1e293b; padding: 2rem; border-radius: 12px; max-width: 400px; width: 90%; border: 1px solid #475569; }
+    .modal h3 { margin-top: 0; }
+    .modal-options { display: flex; flex-direction: column; gap: 0.8rem; margin: 1.5rem 0; }
+    .opt-btn { background: #334155; color: white; padding: 0.75rem; border-radius: 6px; border: 1px solid #475569; text-align: left; cursor: pointer; font-size: 0.95rem; }
+    .opt-btn:hover { background: #475569; }
+    .btn-cancel { background: transparent; color: #94a3b8; border: 1px solid #475569; margin-top: 0.5rem; }
+
+    /* Panel de Historial */
+    .panel-historial { background: #1e293b; border-radius: 12px; padding: 1.5rem; border: 1px solid #334155; }
+    .resumen { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .total-badge { background: #15803d; color: #f0fdf4; padding: 0.6rem 1.2rem; border-radius: 20px; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 0.75rem 1rem; border-bottom: 1px solid #334155; }
+    th { color: #94a3b8; text-transform: uppercase; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎱 Control de Mesas de Billar</h1>
+    </header>
+
+    <div id="mesas-container" class="grid"></div>
+
+    <div class="panel-historial">
+      <div class="resumen">
+        <h2>Historial de Cobros</h2>
+        <div class="total-badge" id="total-caja">Total Recaudado: $0.00</div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Mesa</th>
+            <th>Modalidad</th>
+            <th>Inicio</th>
+            <th>Fin</th>
+            <th>Tiempo</th>
+            <th>Total Cobrado</th>
+          </tr>
+        </thead>
+        <tbody id="historial-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal para elegir modalidad -->
+  <div class="modal-overlay" id="modal-apertura">
+    <div class="modal">
+      <h3 id="modal-titulo">Abrir Mesa</h3>
+      <div class="modal-options">
+        <button class="opt-btn" onclick="iniciarModalidad('libre')">⏱️ <strong>Tiempo Libre</strong> (Paga al salir)</button>
+        <button class="opt-btn" onclick="iniciarPrepagoPrompt('tiempo')">⏳ <strong>Prepago por Minutos</strong> (Ej. 30 o 60 min)</button>
+        <button class="opt-btn" onclick="iniciarPrepagoPrompt('monto')">💵 <strong>Prepago por Dinero</strong> (Ej. $10, $20)</button>
+      </div>
+      <button class="btn-cancel" onclick="cerrarModal()">Cancelar</button>
+    </div>
+  </div>
+
+  <script>
+    let mesas = [];
+    let mesaSeleccionadaId = null;
+    let alarmasSonadas = {};
+
+    function reproducirAlarma() {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime); // Tono A5
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.5);
+      } catch (e) {}
+    }
+
+    async function cargarDatos() {
+      const resMesas = await fetch('/api/mesas');
+      mesas = await resMesas.json();
+      renderMesas();
+
+      const resHistorial = await fetch('/api/historial');
+      const dataHistorial = await resHistorial.json();
+      renderHistorial(dataHistorial);
+    }
+
+    function formatearTiempo(segundos) {
+      const absSeg = Math.abs(segundos);
+      const h = String(Math.floor(absSeg / 3600)).padStart(2, '0');
+      const m = String(Math.floor((absSeg % 3600) / 60)).padStart(2, '0');
+      const s = String(absSeg % 60).padStart(2, '0');
+      return (segundos < 0 ? '-' : '') + `${h}:${m}:${s}`;
+    }
+
+    function renderMesas() {
+      const container = document.getElementById('mesas-container');
+      container.innerHTML = mesas.map(m => {
+        let tiempoTexto = '00:00:00';
+        let subtexto = '$0.00';
+        let claseEstado = m.estado;
+
+        if (m.estado === 'ocupada') {
+          if (m.modalidad === 'prepago' && m.finProgramado) {
+            const restanteSeg = Math.floor((m.finProgramado - Date.now()) / 1000);
+            tiempoTexto = formatearTiempo(restanteSeg);
+            subtexto = restanteSeg <= 0 ? '⚠️ ¡TIEMPO CUMPLIDO!' : `Prepago: $${m.prepagoMonto.toFixed(2)}`;
+            if (restanteSeg <= 0) claseEstado = 'agotado';
+          } else {
+            const transcurridoSeg = Math.floor((Date.now() - m.inicio) / 1000);
+            tiempoTexto = formatearTiempo(transcurridoSeg);
+            const minutos = Math.max(transcurridoSeg / 60, 15);
+            subtexto = `Acumulado: $${((minutos / 60) * m.tarifaHora).toFixed(2)}`;
+          }
+        }
+
+        const badge = m.estado === 'ocupada' 
+          ? `<span class="badge-modalidad ${m.modalidad === 'prepago' ? 'badge-prepago' : 'badge-libre'}">${m.modalidad.toUpperCase()}</span>` 
+          : '';
+
+        return `
+          <div class="card ${claseEstado}">
+            ${badge}
+            <h3>${m.nombre}</h3>
+            <p style="color:#94a3b8; margin:0.3rem 0;">Tarifa: $${m.tarifaHora}/hr</p>
+            <div class="timer" id="timer-${m.id}">${tiempoTexto}</div>
+            <div class="monto-vivo" id="monto-${m.id}">${subtexto}</div>
+            ${m.estado === 'disponible' 
+              ? `<button class="btn-start" onclick="abrirModal(${m.id})">Abrir Mesa</button>` 
+              : `<button class="btn-stop" onclick="detenerMesa(${m.id})">Cobrar / Liberar</button>`}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderHistorial({ historial, totalRecaudado }) {
+      document.getElementById('total-caja').innerText = `Total: $${Number(totalRecaudado).toFixed(2)}`;
+      const tbody = document.getElementById('historial-body');
+      if (!historial || historial.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#94a3b8;">Sin cobros aún</td></tr>';
+        return;
+      }
+      tbody.innerHTML = historial.map(c => `
+        <tr>
+          <td><strong>${c.mesaNombre}</strong></td>
+          <td><span class="badge-modalidad ${c.modalidad === 'PREPAGO' ? 'badge-prepago' : 'badge-libre'}">${c.modalidad}</span></td>
+          <td>${c.horaInicio}</td>
+          <td>${c.horaFin}</td>
+          <td>${c.minutosCobrados} min</td>
+          <td style="color:#4ade80; font-weight:bold;">$${Number(c.totalCobrado).toFixed(2)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Control del Modal
+    function abrirModal(id) {
+      mesaSeleccionadaId = id;
+      document.getElementById('modal-titulo').innerText = `Abrir Mesa ${id}`;
+      document.getElementById('modal-apertura').style.display = 'flex';
+    }
+
+    function cerrarModal() {
+      document.getElementById('modal-apertura').style.display = 'none';
+      mesaSeleccionadaId = null;
+    }
+
+    async function iniciarModalidad(modalidad, extra = {}) {
+      await fetch(`/api/mesas/${mesaSeleccionadaId}/iniciar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modalidad, ...extra })
+      });
+      cerrarModal();
+      cargarDatos();
+    }
+
+    function iniciarPrepagoPrompt(tipo) {
+      if (tipo === 'tiempo') {
+        const min = prompt('¿Cuántos minutos desea programar? (ej. 30, 60, 90):', '60');
+        if (min && !isNaN(min) && Number(min) > 0) {
+          iniciarModalidad('tiempo', { minutos: parseInt(min) });
+        }
+      } else if (tipo === 'monto') {
+        const monto = prompt('¿Cuánto dinero pagó el cliente? (ej. 10, 20):', '20');
+        if (monto && !isNaN(monto) && Number(monto) > 0) {
+          iniciarModalidad('monto', { monto: parseFloat(monto) });
+        }
+      }
+    }
+
+    async function detenerMesa(id) {
+      const res = await fetch(`/api/mesas/${id}/detener`, { method: 'POST' });
+      const data = await res.json();
+      delete alarmasSonadas[id];
+      alert(`✅ ${data.detalle.mesaNombre} cobrada.\nModalidad: ${data.detalle.modalidad}\nTiempo: ${data.detalle.minutos} min\nTotal: $${data.detalle.totalPagar}`);
+      cargarDatos();
+    }
+
+    // Cronómetro en vivo y detección de tiempo agotado
+    setInterval(() => {
+      mesas.forEach(m => {
+        if (m.estado === 'ocupada') {
+          const elTimer = document.getElementById(`timer-${m.id}`);
+          const elMonto = document.getElementById(`monto-${m.id}`);
+          
+          if (m.modalidad === 'prepago' && m.finProgramado) {
+            const restanteSeg = Math.floor((m.finProgramado - Date.now()) / 1000);
+            if (elTimer) elTimer.innerText = formatearTiempo(restanteSeg);
+            
+            if (restanteSeg <= 0) {
+              if (elMonto) elMonto.innerText = '⚠️ ¡TIEMPO CUMPLIDO!';
+              // Sonar alarma una vez al vencerse
+              if (!alarmasSonadas[m.id]) {
+                reproducirAlarma();
+                alarmasSonadas[m.id] = true;
+              }
+            }
+          } else {
+            const transcurridoSeg = Math.floor((Date.now() - m.inicio) / 1000);
+            if (elTimer) elTimer.innerText = formatearTiempo(transcurridoSeg);
+            const minutos = Math.max(transcurridoSeg / 60, 15);
+            if (elMonto) elMonto.innerText = `Acumulado: $${((minutos / 60) * m.tarifaHora).toFixed(2)}`;
+          }
+        }
+      });
+    }, 1000);
+
+    cargarDatos();
+  </script>
+</body>
+</html>
